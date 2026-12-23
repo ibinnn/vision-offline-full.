@@ -5,11 +5,13 @@ import android.os.Bundle
 import android.os.CountDownTimer
 import android.graphics.Color
 import android.view.Gravity
-import android.widget.*
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 
 class TimerActivity : Activity() {
 
-    private var left = 300000L
+    private var left: Long = 300000L
     private var timer: CountDownTimer? = null
     private lateinit var display: TextView
 
@@ -36,9 +38,9 @@ class TimerActivity : Activity() {
             setOnClickListener {
                 timer?.cancel()
                 timer = object : CountDownTimer(left, 1000L) {
-                    override fun onTick(v: Long) {
-                        left = v
-                        display.text = fmt(v)
+                    override fun onTick(millisUntilFinished: Long) {
+                        left = millisUntilFinished
+                        display.text = fmt(millisUntilFinished)
                     }
 
                     override fun onFinish() {
@@ -61,8 +63,11 @@ class TimerActivity : Activity() {
         setContentView(box)
     }
 
-    private fun fmt(v: Long): String =
-        String.format("%02d:%02d", v / 60000L, (v % 60000L) / 1000L)
+    private fun fmt(value: Long): String {
+        val minutes = value / 60000L
+        val seconds = (value % 60000L) / 1000L
+        return String.format("%02d:%02d", minutes, seconds)
+    }
 
     override fun onDestroy() {
         timer?.cancel()
