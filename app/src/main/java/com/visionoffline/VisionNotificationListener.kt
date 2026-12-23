@@ -1,6 +1,5 @@
 package com.visionoffline
 
-import android.app.RemoteInput
 import android.content.Intent
 import android.os.Build
 import android.service.notification.NotificationListenerService
@@ -24,21 +23,20 @@ class VisionNotificationListener : NotificationListenerService() {
                 ?: ""
         ).take(1000)
 
-        val replyAction = notification.actions
-            ?.firstOrNull { action ->
-                action.remoteInputs?.any { input ->
-                    input.allowFreeFormInput ||
-                        !input.choices.isNullOrEmpty()
-                } == true
-            }
+        val action = notification.actions?.firstOrNull { item ->
+            item.remoteInputs?.any { input ->
+                input.allowFreeFormInput
+            } == true
+        }
 
         val intent = Intent(this, PillOverlayService::class.java).apply {
-            action = PillOverlayService.NEW
+            this.action = PillOverlayService.NEW
             putExtra(PillOverlayService.TITLE, title)
             putExtra(PillOverlayService.BODY, body)
-            putExtra("has_reply", replyAction != null)
-            if (replyAction != null) {
-                putExtra("reply_action", replyAction)
+
+            if (action != null) {
+                putExtra("reply_pending_intent", action.actionIntent)
+                putExtra("reply_remote_inputs", action.remoteInputs)
             }
         }
 

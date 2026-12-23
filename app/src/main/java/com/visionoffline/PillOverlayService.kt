@@ -4,14 +4,12 @@ import android.app.*
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.view.*
 import android.view.inputmethod.InputMethodManager
-import android.content.Context
 import android.widget.*
 
 class PillOverlayService : Service() {
@@ -31,12 +29,18 @@ class PillOverlayService : Service() {
     private var bodyView: TextView? = null
     private var replyInput: EditText? = null
     private var replyButton: Button? = null
-    private var replyAction: Notification.Action? = null
-    private var params: WindowManager.LayoutParams? = null
+
+    private var replyPendingIntent: PendingIntent? = null
+    private var replyRemoteInputs: Array<RemoteInput>? = null
+
     private var expanded = false
+    private var params: WindowManager.LayoutParams? = null
+    private var currentTitle = "VISION OFFLINE"
+    private var currentBody = ""
 
     override fun onCreate() {
         super.onCreate()
+
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
         if (Build.VERSION.SDK_INT >= 26) {
@@ -79,6 +83,7 @@ class PillOverlayService : Service() {
         flags: Int,
         startId: Int
     ): Int {
+
         when (intent?.action) {
             STOP -> {
                 removePill()
@@ -87,13 +92,16 @@ class PillOverlayService : Service() {
             }
 
             NEW -> {
-                titleView?.text = intent.getStringExtra(TITLE) ?: "Notifikasi"
-                bodyView?.text = intent.getStringExtra(BODY) ?: ""
+                currentTitle = intent.getStringExtra(TITLE) ?: "Notifikasi"
+                currentBody = intent.getStringExtra(BODY) ?: ""
 
-                @Suppress("DEPRECATION")
-                replyAction = intent.getParcelableExtra("reply_action")
+                replyPendingIntent = readPendingIntent(intent)
+                replyRemoteInputs = readRemoteInputs(intent)
 
                 if (root == null) showPill()
+
+                titleView?.text = currentTitle
+                bodyView?.text = currentBody
                 updateReplyVisibility()
             }
 
@@ -103,35 +111,64 @@ class PillOverlayService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun readPendingIntent(intent: Intent): PendingIntent? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(
+                "reply_pending_intent",
+                PendingIntent::class.java
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra("reply_pending_intent")
+        }
+    }
+
+    private fun readRemoteInputs(intent: Intent): Array<RemoteInput>? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableArrayExtra(
+                "reply_remote_inputs",
+                RemoteInput::class.java
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayExtra("reply_remote_inputs")
+                ?.filterIsInstance<RemoteInput>()
+                ?.toTypedArray()
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun showPill() {
         if (root != null) return
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(22, 14, 22, 14)
+            setPadding(dp(22), dp(14), dp(22), dp(14))
             background = GradientDrawable().apply {
                 setColor(Color.BLACK)
-                cornerRadius = 48f
-                setStroke(2, 0xFF303039.toInt())
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), 0xFF303039.toInt())
             }
         }
 
         titleView = TextView(this).apply {
-            text = "VISION OFFLINE"
-            textSize = 12f
+            text = currentTitle
+            textSize = 13f
             setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             maxLines = 1
         }
 
         bodyView = TextView(this).apply {
-            text = "Menunggu notifikasi..."
+            text = currentBody
             textSize = 12f
-            setTextColor(0xFFE0E0E0.toInt())
+            setTextColor(0xFFEEEEEE.toInt())
             maxLines = 5
             visibility = View.GONE
-            setPadding(0, 10, 0, 8)
+            setPadding(0, dp(10), 0, dp(8))
         }
 
         replyInput = EditText(this).apply {
@@ -143,16 +180,15 @@ class PillOverlayService : Service() {
             visibility = View.GONE
             background = GradientDrawable().apply {
                 setColor(0xFF24242C.toInt())
-                cornerRadius = 18f
+                cornerRadius = dp(18).toFloat()
             }
-            setPadding(14, 8, 14, 8)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
         }
 
         replyButton = Button(this).apply {
             text = "KIRIM"
             isAllCaps = false
             setTextColor(Color.BLACK)
-            textSize = 13f
             visibility = View.GONE
             setOnClickListener { sendReply() }
         }
@@ -174,19 +210,21 @@ class PillOverlayService : Service() {
         }
 
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(340),
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 12
+            y = dp(12)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
 
         root = container
+
         runCatching {
             wm?.addView(container, params)
         }.onFailure {
@@ -196,6 +234,7 @@ class PillOverlayService : Service() {
 
     private fun updateExpanded() {
         bodyView?.visibility = if (expanded) View.VISIBLE else View.GONE
+
         updateReplyVisibility()
 
         params?.let { p ->
@@ -205,54 +244,78 @@ class PillOverlayService : Service() {
             } else {
                 p.flags = p.flags or
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
-                    .hideSoftInputFromWindow(replyInput?.windowToken, 0)
+
+                val imm = getSystemService(INPUT_METHOD_SERVICE)
+                    as InputMethodManager
+
+                imm.hideSoftInputFromWindow(replyInput?.windowToken, 0)
             }
-            runCatching { wm?.updateViewLayout(root, p) }
+
+            runCatching {
+                wm?.updateViewLayout(root, p)
+            }
         }
     }
 
     private fun updateReplyVisibility() {
-        val visible = expanded && replyAction?.remoteInputs?.any {
-            it.allowFreeFormInput
-        } == true
+        val visible = expanded &&
+            replyPendingIntent != null &&
+            replyRemoteInputs?.any { it.allowFreeFormInput } == true
 
-        replyInput?.visibility = if (visible) View.VISIBLE else View.GONE
-        replyButton?.visibility = if (visible) View.VISIBLE else View.GONE
+        replyInput?.visibility =
+            if (visible) View.VISIBLE else View.GONE
+
+        replyButton?.visibility =
+            if (visible) View.VISIBLE else View.GONE
     }
 
     private fun sendReply() {
-        val action = replyAction ?: return
+        val pendingIntent = replyPendingIntent ?: return
+        val inputs = replyRemoteInputs ?: return
+
         val message = replyInput?.text?.toString()?.trim().orEmpty()
 
         if (message.isEmpty()) {
-            Toast.makeText(this, "Tulis pesan terlebih dahulu", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Tulis pesan terlebih dahulu",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
-        val inputs = action.remoteInputs ?: return
-        val input = inputs.firstOrNull { it.allowFreeFormInput }
+        val results = Bundle()
+        var hasInput = false
 
-        if (input == null) {
-            Toast.makeText(this, "Balasan teks tidak didukung", Toast.LENGTH_SHORT).show()
-            return
+        inputs.filter { it.allowFreeFormInput }.forEach { input ->
+            results.putCharSequence(input.resultKey, message)
+            hasInput = true
         }
 
-        val results = Bundle().apply {
-            putCharSequence(input.resultKey, message)
-        }
+        if (!hasInput) return
 
         val fillInIntent = Intent()
         RemoteInput.addResultsToIntent(inputs, fillInIntent, results)
 
         runCatching {
-            action.actionIntent.send(this, 0, fillInIntent)
+            pendingIntent.send(this, 0, fillInIntent)
+
             replyInput?.text?.clear()
-            Toast.makeText(this, "Balasan dikirim", Toast.LENGTH_SHORT).show()
+
+            Toast.makeText(
+                this,
+                "Balasan dikirim",
+                Toast.LENGTH_SHORT
+            ).show()
+
             expanded = false
             updateExpanded()
         }.onFailure {
-            Toast.makeText(this, "Gagal mengirim balasan", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "Gagal mengirim balasan",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -260,13 +323,15 @@ class PillOverlayService : Service() {
         root?.let {
             runCatching { wm?.removeView(it) }
         }
+
         root = null
         titleView = null
         bodyView = null
         replyInput = null
         replyButton = null
         params = null
-        replyAction = null
+        replyPendingIntent = null
+        replyRemoteInputs = null
     }
 
     override fun onDestroy() {
