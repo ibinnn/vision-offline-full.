@@ -139,7 +139,7 @@ class PillOverlayService : Service() {
             textSize = 14f
             setTextColor(Color.WHITE)
             setHintTextColor(0xFFAAAAAA.toInt())
-            singleLine = true
+            isSingleLine = true
             visibility = View.GONE
             background = GradientDrawable().apply {
                 setColor(0xFF24242C.toInt())
