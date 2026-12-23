@@ -10,7 +10,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class TimerActivity : Activity() {
-
     private var left: Long = 300000L
     private var timer: CountDownTimer? = null
     private lateinit var display: TextView
@@ -18,52 +17,49 @@ class TimerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24)
-            setBackgroundColor(Color.rgb(8, 9, 13))
-        }
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER
+        box.setPadding(24, 24, 24, 24)
+        box.setBackgroundColor(Color.rgb(8, 9, 13))
 
-        display = TextView(this).apply {
-            textSize = 48f
-            setTextColor(Color.WHITE)
-            text = fmt(left)
-        }
-
+        display = TextView(this)
+        display.textSize = 48f
+        display.setTextColor(Color.WHITE)
+        display.text = formatTime(left)
         box.addView(display)
 
-        box.addView(Button(this).apply {
-            text = "Start 5-minute timer"
-            setOnClickListener {
-                timer?.cancel()
-                timer = object : CountDownTimer(left, 1000L) {
-                    override fun onTick(millisUntilFinished: Long) {
-                        left = millisUntilFinished
-                        display.text = fmt(millisUntilFinished)
-                    }
+        val startButton = Button(this)
+        startButton.text = "Start 5-minute timer"
+        startButton.setOnClickListener {
+            timer?.cancel()
+            timer = object : CountDownTimer(left, 1000L) {
+                override fun onTick(millisUntilFinished: Long) {
+                    left = millisUntilFinished
+                    display.text = formatTime(left)
+                }
 
-                    override fun onFinish() {
-                        left = 0L
-                        display.text = "00:00"
-                    }
-                }.start()
-            }
-        })
+                override fun onFinish() {
+                    left = 0L
+                    display.text = "00:00"
+                }
+            }.start()
+        }
+        box.addView(startButton)
 
-        box.addView(Button(this).apply {
-            text = "Reset"
-            setOnClickListener {
-                timer?.cancel()
-                left = 300000L
-                display.text = fmt(left)
-            }
-        })
+        val resetButton = Button(this)
+        resetButton.text = "Reset"
+        resetButton.setOnClickListener {
+            timer?.cancel()
+            left = 300000L
+            display.text = formatTime(left)
+        }
+        box.addView(resetButton)
 
         setContentView(box)
     }
 
-    private fun fmt(value: Long): String {
+    private fun formatTime(value: Long): String {
         val minutes = value / 60000L
         val seconds = (value % 60000L) / 1000L
         return String.format("%02d:%02d", minutes, seconds)
